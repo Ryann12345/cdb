@@ -44,17 +44,27 @@ class CabinetSelector(QWidget):
             self.cabinet_combo.addItem("请先选择门店", None)
             return
         
+        current_id = self.cabinet_combo.currentData()
         cabinets = self.db_manager.get_cabinets_by_store(self.current_store_id)
+        
         self.cabinet_combo.blockSignals(True)
         self.cabinet_combo.clear()
         self.cabinet_combo.addItem("请选择柜机", None)
-        for cabinet in cabinets:
+        
+        found_index = -1
+        for i, cabinet in enumerate(cabinets):
             status_text = "在线" if cabinet.online_status else "离线"
             self.cabinet_combo.addItem(
                 f"{cabinet.name} ({cabinet.cabinet_code}) - {status_text}",
                 cabinet.id
             )
+            if current_id and cabinet.id == current_id:
+                found_index = i + 1
+        
         self.cabinet_combo.blockSignals(False)
+        
+        if found_index >= 0:
+            self.cabinet_combo.setCurrentIndex(found_index)
     
     def _on_cabinet_changed(self, index):
         cabinet_id = self.cabinet_combo.currentData()
