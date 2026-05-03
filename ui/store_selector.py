@@ -36,13 +36,22 @@ class StoreSelector(QWidget):
         self.refresh_stores()
     
     def refresh_stores(self):
+        current_id = self.store_combo.currentData()
         stores = self.db_manager.get_all_stores()
         self.store_combo.blockSignals(True)
         self.store_combo.clear()
         self.store_combo.addItem("请选择门店", None)
-        for store in stores:
+        
+        found_index = -1
+        for i, store in enumerate(stores):
             self.store_combo.addItem(f"{store.name} - {store.address}", store.id)
+            if current_id and store.id == current_id:
+                found_index = i + 1
+        
         self.store_combo.blockSignals(False)
+        
+        if found_index >= 0:
+            self.store_combo.setCurrentIndex(found_index)
     
     def _on_store_changed(self, index):
         store_id = self.store_combo.currentData()

@@ -1,27 +1,29 @@
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
                                 QFrame, QMenu, QMessageBox)
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QAction
-from database.models import Slot, SlotStatus, WorkOrder, WorkOrderType
+from PySide6.QtGui import QAction, QFont
+from database.models import Slot, SlotStatus, WorkOrderType
+from ui.styles import SLOT_CARD_STYLES
 
 
 class SlotCard(QFrame):
-    work_order_created = Signal(int)
-    slot_double_clicked = Signal(int)
+    work_order_created = Signal(int, str)
+    slot_clicked = Signal(object)
     
-    STATUS_COLORS = {
-        SlotStatus.OCCUPIED.value: {'bg': '#4CAF50', 'border': '#2E7D32', 'text': 'white'},
-        SlotStatus.FREE.value: {'bg': '#E0E0E0', 'border': '#9E9E9E', 'text': '#424242'},
-        SlotStatus.LOW_BATTERY.value: {'bg': '#FF9800', 'border': '#F57C00', 'text': 'white'},
-        SlotStatus.STUCK.value: {'bg': '#F44336', 'border': '#D32F2F', 'text': 'white'},
-        SlotStatus.OFFLINE.value: {'bg': '#9E9E9E', 'border': '#616161', 'text': 'white'},
-        SlotStatus.ERROR.value: {'bg': '#9C27B0', 'border': '#7B1FA2', 'text': 'white'},
+    STATUS_MAP = {
+        SlotStatus.OCCUPIED.value: "occupied",
+        SlotStatus.FREE.value: "free",
+        SlotStatus.LOW_BATTERY.value: "low_battery",
+        SlotStatus.STUCK.value: "stuck",
+        SlotStatus.OFFLINE.value: "offline",
+        SlotStatus.ERROR.value: "error",
     }
     
     def __init__(self, slot: Slot = None, parent=None):
         super().__init__(parent)
         self.slot = slot
-        self.setFixedSize(80, 80)
+        self._selected = False
+        self.setFixedSize(95, 95)
         self.setCursor(Qt.PointingHandCursor)
         self._setup_ui()
         self.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -29,23 +31,33 @@ class SlotCard(QFrame):
     
     def _setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(5, 5, 5, 5)
-        layout.setSpacing(2)
+        layout.setContentsMargins(8, 6, 8, 6)
+        layout.setSpacing(3)
         
+        header_layout = QHBoxLayout()
         self.slot_number_label = QLabel()
         self.slot_number_label.setAlignment(Qt.AlignCenter)
-        self.slot_number_label.setStyleSheet("font-weight: bold; font-size: 14px;")
+        font = QFont()
+        font.setBold(True)
+        font.setPointSize(12)
+        self.slot_number_label.setFont(font)
+        header_layout.addStretch()
+        header_layout.addWidget(self.slot_number_label)
+        header_layout.addStretch()
+        layout.addLayout(header_layout)
         
         self.status_label = QLabel()
         self.status_label.setAlignment(Qt.AlignCenter)
-        self.status_label.setStyleSheet("font-size: 10px;")
+        status_font = QFont()
+        status_font.setPointSize(10)
+        self.status_label.setFont(status_font)
+        layout.addWidget(self.status_label)
         
         self.battery_label = QLabel()
         self.battery_label.setAlignment(Qt.AlignCenter)
-        self.battery_label.setStyleSheet("font-size: 10px;")
-        
-        layout.addWidget(self.slot_number_label)
-        layout.addWidget(self.status_label)
+        battery_font = QFont()
+        battery_font.setPointSize(9)
+        self.battery_label.setFont(battery_font)
         layout.addWidget(self.battery_label)
         
         self._update_display()
@@ -54,54 +66,85 @@ class SlotCard(QFrame):
         self.slot = slot
         self._update_display()
     
+    def set_selected(self, selected: bool):
+        self._selected = selected
+        self._update_display()
+    
+    def is_selected(self) -> bool:
+        return self._selected
+    
     def _update_display(self):
         if not self.slot:
+            self.slot_number_label.setText("---")
+            self.status_label.setText("")
+            self.battery_label.setText("")
             return
         
-        self.slot_number_label.setText(f"格口 {self.slot.slot_number}")
+        self.slot_number_label.setText(f"#{self.slot.slot_number:02d}")
         self.status_label.setText(self.slot.status)
         
         if self.slot.status in [SlotStatus.OCCUPIED.value, SlotStatus.LOW_BATTERY.value]:
-            self.battery_label.setText(f"电量: {self.slot.battery_level}%")
+            self.battery_label.setText(f"🔋 {self.slot.battery_level}%")
+        elif self.slot.status == SlotStatus.STUCK.value:
+            self.battery_label.setText("⚠️ 卡死")
+        elif self.slot.status == SlotStatus.OFFLINE.value:
+            self.battery_label.setText("📴 离线")
+        elif self.slot.status == SlotStatus.ERROR.value:
+            self.battery_label.setText("❌ 故障")
         else:
             self.battery_label.setText("")
         
-        colors = self.STATUS_COLORS.get(self.slot.status, self.STATUS_COLORS[SlotStatus.FREE.value])
-        self.setStyleSheet(f"""
-            SlotCard {{
-                background-color: {colors['bg']};
-                border: 2px solid {colors['border']};
-                border-radius: 8px;
-                color: {colors['text']};
-            }}
-            SlotCard:hover {{
-                border: 3px solid #2196F3;
-            }}
-        """)
+        style_key = self.STATUS_MAP.get(self.slot.status, "free")
+        base_style = SLOT_CARD_STYLES.get(style_key, SLOT_CARD_STYLES["free"])
+        
+        if self._selected:
+            self.setStyleSheet(base_style + """
+                QFrame {
+                    border: 3px solid #2196F3;
+                    margin: 1px;
+                }
+            """)
+        else:
+            self.setStyleSheet(base_style)
     
     def _show_context_menu(self, pos):
         if not self.slot:
             return
         
         menu = QMenu(self)
+        menu.setStyleSheet("""
+            QMenu {
+                background-color: #ffffff;
+                border: 1px solid #e0e0e0;
+                padding: 5px;
+            }
+            QMenu::item {
+                padding: 8px 25px;
+                border-radius: 4px;
+            }
+            QMenu::item:selected {
+                background-color: #E3F2FD;
+                color: #1976D2;
+            }
+        """)
         
-        unlock_action = QAction("创建开锁工单", self)
+        unlock_action = QAction("🔓 创建开锁工单", self)
         unlock_action.triggered.connect(lambda: self._create_work_order(WorkOrderType.UNLOCK.value))
         menu.addAction(unlock_action)
         
-        restart_action = QAction("创建重启工单", self)
+        restart_action = QAction("🔄 创建重启工单", self)
         restart_action.triggered.connect(lambda: self._create_work_order(WorkOrderType.RESTART.value))
         menu.addAction(restart_action)
         
         menu.addSeparator()
         
         if self.slot.status != SlotStatus.FREE.value:
-            replenish_action = QAction("创建补货工单", self)
+            replenish_action = QAction("🔋 创建补货工单", self)
             replenish_action.triggered.connect(lambda: self._create_work_order(WorkOrderType.REPLENISH.value))
             menu.addAction(replenish_action)
         
         if self.slot.status in [SlotStatus.STUCK.value, SlotStatus.ERROR.value, SlotStatus.OFFLINE.value]:
-            replace_action = QAction("创建换机工单", self)
+            replace_action = QAction("🔧 创建换机工单", self)
             replace_action.triggered.connect(lambda: self._create_work_order(WorkOrderType.REPLACE.value))
             menu.addAction(replace_action)
         
@@ -113,14 +156,20 @@ class SlotCard(QFrame):
         
         reply = QMessageBox.question(
             self, "确认创建工单",
-            f"确定要为格口 {self.slot.slot_number} 创建 {order_type} 工单吗？",
-            QMessageBox.Yes | QMessageBox.No
+            f"确定要为格口 #{self.slot.slot_number:02d} 创建 {order_type} 工单吗？",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.Yes
         )
         
         if reply == QMessageBox.Yes:
-            self.work_order_created.emit(self.slot.id)
+            self.work_order_created.emit(self.slot.id, order_type)
+    
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton and self.slot:
+            self.slot_clicked.emit(self.slot)
+        super().mousePressEvent(event)
     
     def mouseDoubleClickEvent(self, event):
         if event.button() == Qt.LeftButton and self.slot:
-            self.slot_double_clicked.emit(self.slot.id)
-        super().mouseDoubleClickEvent(event, event)
+            self._create_work_order(WorkOrderType.UNLOCK.value)
+        super().mouseDoubleClickEvent(event)
