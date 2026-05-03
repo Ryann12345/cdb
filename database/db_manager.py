@@ -407,3 +407,11 @@ class DatabaseManager:
             elif status == SlotStatus.ERROR.value:
                 summary['error'] = count
         return summary
+    
+    def is_database_empty(self) -> bool:
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        cursor.execute('SELECT COUNT(*) as count FROM stores')
+        count = cursor.fetchone()['count']
+        conn.close()
+        return count == 0
